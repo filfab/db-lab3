@@ -1,0 +1,265 @@
+1.1
+CREATE DATABASE lab3;
+USE lab3;
+
+CREATE OR REPLACE TABLE Ludzie (
+    ludz_id INT UNSIGNED PRIMARY KEY,
+    imie VARCHAR(30),
+    nazwisko VARCHAR(30),
+    data_urodzenia DATE,
+    plec ENUM('K','M'),
+    pesel char(11),
+    CONSTRAINT pesel_sum CHECK (
+        (10 -
+        (
+            SUBSTR(pesel,1,1) +
+            SUBSTR(pesel,2,1)*3 +
+            SUBSTR(pesel,3,1)*7 +
+            SUBSTR(pesel,4,1)*9 +
+            SUBSTR(pesel,5,1) +
+            SUBSTR(pesel,6,1)*3 +
+            SUBSTR(pesel,7,1)*7 +
+            SUBSTR(pesel,8,1)*9 +
+            SUBSTR(pesel,9,1) +
+            SUBSTR(pesel,10,1)*3
+            ) % 10) % 10 = SUBSTR(pesel,-1,1)
+    ),
+    CONSTRAINT pesel_plec CHECK (
+        (SUBSTR(pesel,-2,1)%2=0 AND plec='K') OR
+        (SUBSTR(pesel,-2,1)%2=1 AND plec='M')
+        ),
+    CONSTRAINT pesel_data CHECK (
+        SUBSTR(pesel,1,2)=SUBSTR(YEAR(data_urodzenia),-2,2) AND
+        SUBSTR(pesel,5,2)=DAY(data_urodzenia) AND
+        CASE SUBSTR(YEAR(data_urodzenia),1,2)
+        WHEN 18 THEN (SUBSTR(pesel,3,2)-80 = MONTH(data_urodzenia))
+        WHEN 19 THEN (SUBSTR(pesel,3,2) = MONTH(data_urodzenia))
+        WHEN 20 THEN (SUBSTR(pesel,3,2)-20 = MONTH(data_urodzenia))
+        WHEN 21 THEN (SUBSTR(pesel,3,2)-40 = MONTH(data_urodzenia))
+        WHEN 22 THEN (SUBSTR(pesel,3,2)-60 = MONTH(data_urodzenia))
+        ELSE false END
+    )
+);
+
+CREATE OR REPLACE TABLE Zawody (
+    zawod_id INT UNSIGNED PRIMARY KEY,
+    nazwa VARCHAR(50),
+    pensja_min FLOAT UNSIGNED,
+    pensja_max FLOAT UNSIGNED,
+    CONSTRAINT min_max CHECK (pensja_min < pensja_max)
+);
+
+CREATE OR REPLACE TABLE Pracownicy (
+    ludz_id INT UNSIGNED,
+    zawod_id INT UNSIGNED,
+    pensja FLOAT UNSIGNED,
+    PRIMARY KEY (ludz_id,zawod_id),
+    FOREIGN KEY (ludz_id) REFERENCES Ludzie(ludz_id),
+    FOREIGN KEY (zawod_id) REFERENCES Zawody(zawod_id)
+);
+DELIMITER $$
+CREATE OR REPLACE TRIGGER insert_pensja
+BEFORE INSERT ON Pracownicy
+FOR EACH ROW
+BEGIN
+    DECLARE minp FLOAT;
+    DECLARE maxp FLOAT;
+
+    SELECT pensja_min, pensja_max INTO minp, maxp
+    FROM Zawody WHERE zawod_id = NEW.zawod_id;
+
+    IF NEW.pensja < minp OR NEW.pensja > maxp THEN
+        SIGNAL SQLSTATE '45000' 
+        SET MESSAGE_TEXT = 'Pensja poza widełkami';
+    END IF;
+END$$
+CREATE OR REPLACE TRIGGER insert_pensja
+BEFORE UPDATE ON Pracownicy
+FOR EACH ROW
+BEGIN
+    DECLARE minp FLOAT;
+    DECLARE maxp FLOAT;
+
+    SELECT pensja_min, pensja_max INTO minp, maxp
+    FROM Zawody WHERE zawod_id = NEW.zawod_id;
+
+    IF NEW.pensja < minp OR NEW.pensja > maxp THEN
+        SIGNAL SQLSTATE '45000' 
+        SET MESSAGE_TEXT = 'Pensja poza widełkami';
+    END IF;
+END$$
+DELIMITER ;
+
+-- Mimo, że PESEL unikalnie opisuje osobę, nie powinno się go stosować jako klucza głównego,
+    ponieważ są to dane wrażliwe, które powinno się chronić, co trudno zrobić z kluczem głównym.
+
+
+1.2
+INSERT INTO Zawody (zawod_id, nazwa, pensja_min, pensja_max) VALUES
+    (1, 'Polityk', 8000, 25000),
+    (2, 'Nauczyciel', 3500, 8000),
+    (3, 'Lekarz', 7000, 20000),
+    (4, 'Informatyk', 6000, 18000);
+
+INSERT INTO Ludzie VALUES
+    (1,"Katarzyna","Nowak","2008-01-31","K","08213150422"),
+    (2,"Andrzej","Nowak","2009-12-13","M","09321396731"),
+    (3,"Anna","Kowalska","2014-02-01","K","14220130124"),
+    (4,"Katarzyna","Wiśniewska","2023-07-20","K","23272028424"),
+    (5,"Ewa","Nowak","2025-09-22","K","25292265225"),
+    (6,"Anna","Kowalska","1986-01-12","K","86011231343"),
+    (7,"Jan","Nowak","1968-10-24","M","68102496552"),
+    (8,"Jan","Kowalski","1976-09-14","M","76091475014"),
+    (9,"Piotr","Kowalski","1969-08-03","M","69080335239"),
+    (10,"Agnieszka","Kowalczyk","1997-02-25","K","97022584508"),
+    (11,"Jan","Nowak","1996-11-23","M","96112356915"),
+    (12,"Krzysztof","Wiśniewski","1981-06-06","M","81060644034"),
+    (13,"Katarzyna","Kowalska","1966-02-28","K","66022823629"),
+    (14,"Anna","Kowalska","1967-06-26","K","67062650240"),
+    (15,"Krzysztof","Wójcik","1990-03-31","M","90033146952"),
+    (16,"Anna","Wiśniewska","1970-07-19","K","70071968565"),
+    (17,"Piotr","Kowalczyk","1990-01-29","M","90012994257"),
+    (18,"Krzysztof","Wiśniewski","1999-10-05","M","99100569078"),
+    (19,"Katarzyna","Nowak","1995-02-02","K","95020201362"),
+    (20,"Katarzyna","Kowalczyk","1971-10-30","K","71103020648"),
+    (21,"Jan","Wiśniewski","2003-08-20","M","03282003716"),
+    (22,"Agnieszka","Nowak","1996-04-05","K","96040514603"),
+    (23,"Andrzej","Wójcik","1976-03-04","M","76030478999"),
+    (24,"Krzysztof","Wiśniewski","1976-02-28","M","76022873838"),
+    (25,"Jan","Wójcik","2000-03-18","M","00231875574"),
+    (26,"Andrzej","Nowak","1969-11-22","M","69112296532"),
+    (27,"Piotr","Kowalczyk","1983-10-12","M","83101277274"),
+    (28,"Andrzej","Kowalczyk","1975-07-28","M","75072894116"),
+    (29,"Marek","Wójcik","1997-12-07","M","97120715996"),
+    (30,"Marek","Kowalczyk","1981-12-31","M","81123172391"),
+    (31,"Piotr","Kowalczyk","1974-09-09","M","74090975818"),
+    (32,"Krzysztof","Nowak","1974-02-24","M","74022435638"),
+    (33,"Maria","Wójcik","1988-08-15","K","88081552182"),
+    (34,"Marek","Kowalczyk","1972-11-06","M","72110646858"),
+    (35,"Andrzej","Wójcik","1994-06-15","M","94061509794"),
+    (36,"Andrzej","Kowalski","1976-03-04","M","76030418878"),
+    (37,"Anna","Kowalczyk","1976-01-19","K","76011947281"),
+    (38,"Jan","Kowalczyk","1993-02-20","M","93022048590"),
+    (39,"Jan","Wójcik","2000-01-02","M","00210229198"),
+    (40,"Marek","Nowak","1970-06-25","M","70062540936"),
+    (41,"Katarzyna","Wójcik","1972-11-21","K","72112189528"),
+    (42,"Krzysztof","Nowak","1997-05-02","M","97050218994"),
+    (43,"Anna","Kowalska","1967-11-27","K","67112773763"),
+    (44,"Ewa","Nowak","1980-08-04","K","80080456504"),
+    (45,"Andrzej","Kowalczyk","1998-09-21","M","98092134516"),
+    (46,"Ewa","Nowak","1990-07-18","K","90071856523"),
+    (47,"Katarzyna","Wójcik","1974-03-14","K","74031409383"),
+    (48,"Ewa","Nowak","1966-07-28","K","66072870787"),
+    (49,"Maria","Kowalczyk","1984-07-02","K","84070226409"),
+    (50,"Katarzyna","Nowak","1973-11-27","K","73112769361"),
+    (51,"Ewa","Kowalska","1922-07-08","K","22070853522"),
+    (52,"Andrzej","Kowalski","1944-12-01","M","44120196634"),
+    (53,"Ewa","Kowalska","1924-03-27","K","24032767728"),
+    (54,"Ewa","Wiśniewska","1926-11-18","K","26111851746"),
+    (55,"Maria","Nowak","1935-05-13","K","35051365000");
+
+DELIMITER $$
+CREATE OR REPLACE PROCEDURE zad1()
+BEGIN
+    DECLARE v_ludz_id INT UNSIGNED;
+    DECLARE v_plec ENUM('K','M');
+    DECLARE v_wiek INT UNSIGNED;
+    DECLARE v_zawod_id INT UNSIGNED;
+    DECLARE v_pensja FLOAT UNSIGNED;
+    DECLARE done BOOLEAN DEFAULT false;
+
+    DECLARE cur CURSOR FOR
+        SELECT ludz_id, plec, TIMESTAMPDIFF(YEAR,data_urodzenia,CURDATE()) AS wiek
+        FROM Ludzie HAVING wiek>18;
+    DECLARE CONTINUE HANDLER FOR NOT FOUND SET done = true;
+
+    OPEN cur;
+
+    read_loop: LOOP
+        FETCH cur INTO v_ludz_id, v_plec, v_wiek;
+        IF done THEN LEAVE read_loop; END IF;
+
+
+        IF (v_plec = 'M' AND v_wiek > 65)
+        OR (v_plec = 'K' AND v_wiek > 60)
+        THEN
+            SELECT zawod_id, pensja_min+(RAND()*(pensja_max-pensja_min))
+            INTO v_zawod_id, v_pensja
+            FROM Zawody
+            WHERE nazwa<>'lekarz'
+            ORDER BY RAND() LIMIT 1;
+        ELSE
+            SELECT zawod_id, pensja_min+(RAND()*(pensja_max-pensja_min))
+            INTO v_zawod_id, v_pensja
+            FROM Zawody
+            ORDER BY RAND() LIMIT 1;
+        END IF;
+
+        INSERT INTO Pracownicy VALUES (v_ludz_id, v_zawod_id, v_pensja);
+
+    END LOOP;
+
+    CLOSE cur;
+
+END$$
+DELIMITER ;
+
+
+2.1
+CREATE OR REPLACE INDEX zad2_plec_imie ON Ludzie (plec, imie);
+CREATE OR REPLACE INDEX zad2_pensja ON Pracownicy (pensja);
+
+
+2.2
+SELECT * FROM Ludzie WHERE plec='K' AND imie LIKE 'A%';
+
+SELECT * FROM Ludzie WHERE plec='K';
+
+SELECT * FROM Ludzie WHERE imie LIKE 'K%';
+
+SELECT * FROM Pracownicy WHERE pensja<2000;
+
+SELECT * FROM Pracownicy JOIN Ludzie ON Pracownicy.ludz_id=Ludzie.ludz_id WHERE plec='M' AND pensja>10000;
+
+-- Na tabelach założone są klucze główne i założone przez nas indeksy (i klucze obce ???)
+    Optymalizator użyje ich, gdy użyjemy kolumn na których założone są indeksy w WHERE'rze
+    Dla indeksu na pleć i imie obie kolumny muszą być użyte
+
+
+3.
+DELIMITER $$
+CREATE OR REPLACE PROCEDURE zad3(IN nazwa_zawodu VARCHAR(50))
+BEGIN
+    DECLARE v_zawod_id INT UNSIGNED;
+    SELECT zawod_id INTO v_zawod_id FROM Zawody WHERE nazwa = nazwa_zawodu LIMIT 1;
+
+    IF v_zawod_id IS NULL THEN
+        SIGNAL SQLSTATE '45000'
+            SET MESSAGE_TEXT = 'Podany zawod nie istnieje';
+    END IF;
+
+    START TRANSACTION;
+        UPDATE Pracownicy SET pensja=pensja*1.05 WHERE zawod_id=v_zawod_id;
+    COMMIT;
+
+END $$
+DELIMITER ;
+
+
+4.
+PREPARE zad4 FROM 
+    'SELECT COUNT(*)
+    FROM Pracownicy p
+    JOIN Ludzie l USING (ludz_id)
+    JOIN Zawody z USING (zawod_id)
+    WHERE l.plec = ''K'' AND z.nazwa = ?';
+
+SET @x = 'lekarz'
+EXECUTE zad4 USING @x;
+
+DEALLOCATE PREPARE zad4;
+
+
+5.
+sudo mysqldump -u root -p lab3 > backup.sql
+sudo mysql -u root -p lab3 < backup.sql
